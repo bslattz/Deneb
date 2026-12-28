@@ -1,0 +1,237 @@
+{
+  "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+  "description": "Monthly calendar for Deneb (replaces the BCI Calendar). Month and year heading at the top; each day shows the main value in the centre, the day number top-right and a comparison value (e.g. SPLY or budget) top-left. In the Values well, rename the fields to Date, Value and Comparison; the spec itself needs no edits. Colours follow the report theme via pbiColor(); clicking a day cross-filters the page when cross-filtering is enabled in Deneb.",
+  "data": {"name": "dataset"},
+  "width": "container",
+  "height": "container",
+  "autosize": {"type": "fit", "contains": "padding"},
+  "params": [
+    {"name": "weekStartsMonday", "value": true},
+    {"name": "compactNumbers", "value": false},
+    {"name": "colorByComparison", "value": false},
+    {"name": "showMonthTitle", "value": true},
+    {"name": "showTotal", "value": true},
+    {"name": "monthTitleFontSize", "value": 13},
+    {"name": "monthTitleColor", "expr": "pbiColor(1)"},
+    {"name": "totalColor", "expr": "pbiColor(1)"},
+    {"name": "valueFontSize", "value": 12},
+    {"name": "valueFontWeight", "value": 600},
+    {"name": "cornerFontSize", "value": 9},
+    {"name": "dayFontSize", "value": 9},
+    {"name": "valueColor", "expr": "pbiColor(1)"},
+    {"name": "colorAbove", "expr": "pbiColor(0)"},
+    {"name": "colorBelow", "expr": "pbiColor(2)"},
+    {"name": "cornerColor", "value": "#7F898A"},
+    {"name": "dayColor", "value": "#5F6B6D"},
+    {"name": "showDayBadge", "value": true},
+    {"name": "dayBadgeFill", "value": "#E6EAEB"},
+    {"name": "dayBadgeWidth", "value": 17},
+    {"name": "dayBadgeHeight", "value": 13},
+    {"name": "borderColor", "value": "#D9D9D9"},
+    {"name": "cellFill", "value": "#FFFFFF"},
+    {"name": "selectedColor", "expr": "pbiColor(1)"},
+    {"name": "dimOpacity", "value": 0.3}
+  ],
+  "transform": [
+    {"calculate": "toDate(datum['Date'])", "as": "_date"},
+    {"calculate": "datum['Value']", "as": "_value"},
+    {"calculate": "datum['Comparison']", "as": "_corner"},
+
+    {"filter": "isValid(datum._date)"},
+    {"calculate": "time(datetime(year(datum._date), month(datum._date), 1))", "as": "_monthMs"},
+    {"joinaggregate": [{"op": "min", "field": "_monthMs", "as": "_firstMonthMs"}]},
+    {"filter": "datum._monthMs === datum._firstMonthMs"},
+    {"calculate": "date(datum._date)", "as": "_day"},
+    {
+      "impute": "_value",
+      "key": "_day",
+      "keyvals": {"start": 1, "stop": 32},
+      "method": "value",
+      "value": null
+    },
+    {"joinaggregate": [{"op": "min", "field": "_firstMonthMs", "as": "_m"}]},
+    {"calculate": "date(datetime(year(datum._m), month(datum._m) + 1, 0))", "as": "_daysInMonth"},
+    {"filter": "datum._day <= datum._daysInMonth"},
+    {"calculate": "datetime(year(datum._m), month(datum._m), datum._day)", "as": "_cellDate"},
+    {"calculate": "weekStartsMonday ? (day(datum._m) + 6) % 7 : day(datum._m)", "as": "_offset"},
+    {"calculate": "(datum._day - 1 + datum._offset) % 7", "as": "_col"},
+    {"calculate": "floor((datum._day - 1 + datum._offset) / 7)", "as": "_row"},
+    {"calculate": "datum.__selected__ === 'on' ? 1 : 0", "as": "_isOn"},
+    {"joinaggregate": [{"op": "max", "field": "_isOn", "as": "_anyOn"}]},
+    {"calculate": "datum._anyOn === 1 && datum._isOn === 0", "as": "_dim"},
+
+    {
+      "calculate": "!isValid(datum._value) ? '' : !compactNumbers ? format(datum._value, ',.0f') : abs(datum._value) >= 1e6 ? format(datum._value / 1e6, '.2f') + 'M' : abs(datum._value) >= 1e3 ? format(datum._value / 1e3, ',.0f') + 'k' : format(datum._value, ',.0f')",
+      "as": "_valueLabel"
+    },
+    {
+      "calculate": "!isValid(datum._corner) ? '' : !compactNumbers ? format(datum._corner, ',.0f') : abs(datum._corner) >= 1e6 ? format(datum._corner / 1e6, '.2f') + 'M' : abs(datum._corner) >= 1e3 ? format(datum._corner / 1e3, ',.0f') + 'k' : format(datum._corner, ',.0f')",
+      "as": "_cornerLabel"
+    },
+    {
+      "calculate": "isValid(datum._value) && isValid(datum._corner) && datum._corner !== 0 ? datum._value / datum._corner - 1 : null",
+      "as": "_variance"
+    },
+    {
+      "calculate": "!colorByComparison || !isValid(datum._value) || !isValid(datum._corner) ? valueColor : datum._value >= datum._corner ? colorAbove : colorBelow",
+      "as": "_valueColor"
+    },
+    {"calculate": "timeFormat(datum._cellDate, '%a %-d %b %Y')", "as": "_dateLabel"}
+  ],
+  "encoding": {
+    "x": {
+      "field": "_col",
+      "type": "ordinal",
+      "scale": {"type": "band", "domain": [0, 1, 2, 3, 4, 5, 6], "paddingInner": 0, "paddingOuter": 0},
+      "axis": {
+        "orient": "top",
+        "title": null,
+        "domain": false,
+        "ticks": false,
+        "labelAngle": 0,
+        "labelPadding": 4,
+        "labelFontSize": 10,
+        "labelColor": "#7F898A",
+        "labelExpr": "(weekStartsMonday ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'])[datum.value]"
+      }
+    },
+    "y": {
+      "field": "_row",
+      "type": "ordinal",
+      "scale": {"type": "band", "paddingInner": 0, "paddingOuter": 0},
+      "axis": null
+    },
+    "tooltip": [
+      {"field": "_dateLabel", "title": "Date"},
+      {"field": "_value", "title": "Actual", "format": ",.0f"},
+      {"field": "_corner", "title": "Comparison", "format": ",.0f"},
+      {"field": "_variance", "title": "Variance", "format": "+.1%"}
+    ]
+  },
+  "layer": [
+    {
+      "mark": {
+        "type": "rect",
+        "fill": {"expr": "cellFill"},
+        "stroke": {"expr": "borderColor"},
+        "strokeWidth": 1
+      }
+    },
+    {
+      "mark": {
+        "type": "rect",
+        "width": {"expr": "dayBadgeWidth"},
+        "height": {"expr": "dayBadgeHeight"},
+        "xOffset": {"expr": "bandwidth('x') / 2 - dayBadgeWidth / 2 - 0.5"},
+        "yOffset": {"expr": "-bandwidth('y') / 2 + dayBadgeHeight / 2 + 0.5"},
+        "fill": {"expr": "showDayBadge ? dayBadgeFill : 'transparent'"},
+        "cornerRadiusBottomLeft": 3
+      },
+      "encoding": {
+        "opacity": {"condition": {"test": "datum._dim", "value": {"expr": "dimOpacity"}}, "value": 1}
+      }
+    },
+    {
+      "mark": {
+        "type": "text",
+        "align": "center",
+        "baseline": "middle",
+        "dx": {"expr": "bandwidth('x') / 2 - dayBadgeWidth / 2 - 0.5"},
+        "dy": {"expr": "-bandwidth('y') / 2 + dayBadgeHeight / 2 + 1"},
+        "fontSize": {"expr": "dayFontSize"},
+        "fill": {"expr": "dayColor"}
+      },
+      "encoding": {
+        "text": {"field": "_day"},
+        "opacity": {"condition": {"test": "datum._dim", "value": {"expr": "dimOpacity"}}, "value": 1}
+      }
+    },
+    {
+      "mark": {
+        "type": "text",
+        "align": "left",
+        "baseline": "top",
+        "dx": {"expr": "-bandwidth('x') / 2 + 4"},
+        "dy": {"expr": "-bandwidth('y') / 2 + 3"},
+        "fontSize": {"expr": "cornerFontSize"},
+        "fill": {"expr": "cornerColor"}
+      },
+      "encoding": {
+        "text": {"field": "_cornerLabel"},
+        "opacity": {"condition": {"test": "datum._dim", "value": {"expr": "dimOpacity"}}, "value": 1}
+      }
+    },
+    {
+      "mark": {
+        "type": "text",
+        "align": "center",
+        "baseline": "middle",
+        "dy": {"expr": "cornerFontSize / 2 + 1"},
+        "fontSize": {"expr": "valueFontSize"},
+        "fontWeight": {"expr": "valueFontWeight"}
+      },
+      "encoding": {
+        "text": {"field": "_valueLabel"},
+        "color": {"field": "_valueColor", "type": "nominal", "scale": null},
+        "opacity": {"condition": {"test": "datum._dim", "value": {"expr": "dimOpacity"}}, "value": 1}
+      }
+    },
+    {
+      "transform": [{"filter": "datum._isOn === 1"}],
+      "mark": {
+        "type": "rect",
+        "fill": "transparent",
+        "stroke": {"expr": "selectedColor"},
+        "strokeWidth": 2
+      }
+    },
+    {
+      "transform": [
+        {"filter": "showMonthTitle"},
+        {"aggregate": [{"op": "min", "field": "_m", "as": "_m"}]},
+        {"calculate": "timeFormat(datum._m, '%B %Y')", "as": "_monthTitle"}
+      ],
+      "mark": {
+        "type": "text",
+        "align": "left",
+        "baseline": "bottom",
+        "fontSize": {"expr": "monthTitleFontSize"},
+        "fontWeight": "bold",
+        "fill": {"expr": "monthTitleColor"}
+      },
+      "encoding": {
+        "x": {"value": 0},
+        "y": {"value": -20},
+        "text": {"field": "_monthTitle"},
+        "tooltip": null
+      }
+    },
+    {
+      "transform": [
+        {"filter": "showTotal"},
+        {"filter": "datum._anyOn === 0 || datum._isOn === 1"},
+        {"aggregate": [{"op": "sum", "field": "_value", "as": "_total"}]},
+        {"calculate": "format(datum._total, ',.0f')", "as": "_totalLabel"}
+      ],
+      "mark": {
+        "type": "text",
+        "align": "right",
+        "baseline": "bottom",
+        "fontSize": {"expr": "monthTitleFontSize"},
+        "fontWeight": "bold",
+        "fill": {"expr": "totalColor"}
+      },
+      "encoding": {
+        "x": {"value": {"expr": "width"}},
+        "y": {"value": -20},
+        "text": {"field": "_totalLabel"},
+        "tooltip": null
+      }
+    }
+  ],
+  "config": {
+    "font": "Segoe UI",
+    "padding": 2,
+    "view": {"stroke": null}
+  }
+}
